@@ -1,0 +1,51 @@
+name: Build M51 UltraCam v3.1 APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip M51 UltraCam Project
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+          echo "Unzipping $ZIP_FILE"
+          unzip -o "$ZIP_FILE" -d build_src
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android NDK 27 & CMake 3.22.1
+        run: |
+          SDK_MANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDK_MANAGER" "platforms;android-35" "ndk;27.1.12297006" "cmake;3.22.1"
+
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Installable Debug APK
+        run: |
+          PROJ_DIR=$(dirname "$(find build_src -name 'settings.gradle.kts' | head -n 1)")
+          echo "Building inside $PROJ_DIR"
+          cd "$PROJ_DIR"
+          gradle assembleDebug --stacktrace
+
+      - name: Upload M51 UltraCam Installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: M51UltraCam-v3.1-Installable-APK
+          path: build_src/**/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+          
