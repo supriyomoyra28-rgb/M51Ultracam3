@@ -212,3 +212,30 @@ Galaxy M51 hardware (Snapdragon 730G, IMX682 without OIS, 6 GB RAM, Samsung HAL)
       current thermal state and tripod state.
 
 Version: `versionCode 18`, `versionName "8.1.0-M51Hardened"`.
+
+## Round 6 — v8.2 "Astro-Tuned" (from on-device telemetry)
+
+The v8.1 build was installed on the Galaxy M51 and its HAL inspector reported the real limits of this
+unit: **main lens ID 0, LEVEL_3, max still 4624×3468 (16 MP), exposure 0.07 ms … 526 ms, ISO 40…2560,
+no OIS, MANUAL_SENSOR yes.** That is ~1.2 stops less light per frame than the 2 s the astro mode was
+designed around, so the mode needed retuning rather than clamping.
+
+29. **Astro integration is now planned from the sensor, not from a constant**
+    (`engine/M51CameraController.kt`)
+    - Shutter stays clamped to the sensor max (526 ms here), ISO to the top of the range (2560).
+    - Frame count is derived from a **6 s integration target**: `ceil(6 s / shutter)`, clamped 4…16 and
+      never below the user's Camera Assistant setting → **12 frames × 526 ms ≈ 6.3 s** on this phone.
+    - Progress line now prints exposure, ISO and total integration, e.g.
+      `Astro RAW x12 — 526ms @ ISO 2560 = 6.3s integration (no OIS — tripod)`.
+    - Thermal guard still halves the stack if the sensor is hot.
+
+30. **HAL inspector readability** (`ui/CameraScreen.kt`)
+    - Exposure values are formatted with real units (`0.07ms`, `526ms`, `1.6s`) instead of rounding
+      0.07 ms to `0ms`.
+    - New line shows the actual astro plan for the active lens:
+      `Astro plan: 12 × 526ms ≈ 6.3s`.
+
+31. **Device numbers recorded** (`TESTING.md`) — per-lens HAL table for this unit, plus what it means
+    for the "64 MP" and 50x claims (16 MP native, 2× Lanczos SR, 92 px crop at 50x).
+
+Version: `versionCode 19`, `versionName "8.2.0-AstroTuned"`.

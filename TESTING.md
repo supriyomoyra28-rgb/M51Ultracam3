@@ -47,6 +47,24 @@ Run this in order after installing the v8.1 APK.
 - [ ] `(i)` shows `ACTIVE LENS HAL` with exposure ms range, ISO range, OIS flag, MANUAL_SENSOR,
       thermal label and tripod state. Note the max exposure — it is the number astro is clamped to.
 
+## Measured on your unit (from the v8.1 telemetry screenshot)
+
+| Lens | HAL | Max still | Exposure | ISO | Manual | OIS |
+|---|---|---|---|---|---|---|
+| ID 0 main | LEVEL_3 | 4624×3468 (16 MP) | 0.07 ms … **526 ms** | 40…2560 | yes | no |
+| ID 1 front | LIMITED | 3264×2448 (8 MP) | 0.10 … 279 ms | 37…74666 | no | no |
+| ID 2 ultrawide | LIMITED | 4000×3000 (12 MP) | 0.02 … 668 ms | 55…1333 | no | no |
+| ID 3 | LIMITED | 2640×1980 (5 MP) | 0.10 … 279 ms | 37…74666 | no | no |
+
+Consequences the app now accounts for (v8.2):
+
+* **526 ms is the longest frame this sensor can take** — the old hard-coded 2 s astro frame was
+  impossible here. v8.2 clamps to 526 ms, pushes ISO to the 2560 ceiling, and makes up the missing
+  light with **frames**: it targets ~6 s of total integration (12 × 526 ms ≈ 6.3 s).
+* The HAL exposes only **16 MP** on the main lens, so "64 MP SR" is a 2× Lanczos output, not native
+  detail — expect 4000-4600 px of real resolution and 9248 px after Super-Res.
+* 50x is a 4624/50 ≈ **92 px** sensor crop → v8.0-8.2 output ~1080 px of resolved detail by design.
+
 ## What to report back
 - Zoom: is 30x/50x better, and is `DET` the right default vs `MAX`?
 - Astro: the printed seconds + ISO.

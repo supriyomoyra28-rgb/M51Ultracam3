@@ -1,10 +1,16 @@
-# M51 UltraCam v8.1 M51-Hardened
+# M51 UltraCam v8.2 Astro-Tuned
 
 An Android camera app tuned for the **Samsung Galaxy M51** (Snapdragon 730G / Adreno 618 / Sony IMX682):
 Jetpack Compose UI, CameraX + Camera2, an OpenGL ES 3.0 LUT viewfinder and a C++17 NDK ISP.
 
-The buildable Android project lives in `M51UltraCam_v8.1_M51Hardened_Project.zip`; GitHub Actions
+The buildable Android project lives in `M51UltraCam_v8.2_AstroTuned_Project.zip`; GitHub Actions
 unzips it and produces an installable debug APK.
+
+## v8.2 — tuned to the measured sensor
+
+On-device telemetry from this M51: main lens max still **4624×3468 (16 MP)**, exposure up to **526 ms**,
+ISO up to **2560**, no OIS, MANUAL_SENSOR yes. So astro now plans its stack from those numbers —
+**12 × 526 ms ≈ 6.3 s integration** — instead of asking for an impossible 2 s frame.
 
 ## v8.1 hardening for real M51 hardware
 
