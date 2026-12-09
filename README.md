@@ -1,10 +1,23 @@
-# M51 UltraCam v8.3 Pro-Workflow
+# M51 UltraCam v8.4 Portrait + Zoom
 
 An Android camera app tuned for the **Samsung Galaxy M51** (Snapdragon 730G / Adreno 618 / Sony IMX682):
 Jetpack Compose UI, CameraX + Camera2, an OpenGL ES 3.0 LUT viewfinder and a C++17 NDK ISP.
 
-The buildable Android project lives in `M51UltraCam_v8.3_ProWorkflow_Project.zip`; GitHub Actions
+The buildable Android project lives in `M51UltraCam_v8.4_PortraitZoom_Project.zip`; GitHub Actions
 unzips it and produces an installable debug APK.
+
+## v8.4 — portrait & zoom, rebuilt
+
+**Zoom.** The capture no longer goes through CameraX digital zoom: that made the HAL crop the sensor
+and upscale the crop back to 4624 px, so a 50x frame held ~23 real pixels. The burst now reads the full
+sensor and the ISP does the crop — 92 real pixels at 50x, four times the linear detail — followed by a
+new magnification-matched clarity stage (radii from `outW / cropW`, bilateral pre-denoise, per-band
+noise gating, overshoot clamp, reach-scaled chroma clean).
+
+**Portrait.** 3-frame neutral-aligned fusion, then a dedicated studio stage: full-resolution matte
+refinement (joint bilateral in the edge band), depth-ramped disc bokeh with highlight bloom,
+frequency-separated skin, ML Kit face fill-light + eye snap, halo-clamped subject pop. New DEPTH /
+SKIN / POP sliders in the portrait panel.
 
 ## v8.3 — install & workflow
 
