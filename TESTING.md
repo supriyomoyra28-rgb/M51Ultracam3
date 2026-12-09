@@ -77,6 +77,22 @@ Consequences the app now accounts for (v8.2):
 - [ ] To publish: `git tag v8.3.0 && git push origin v8.3.0` → Actions runs **Release M51 UltraCam APK** →
       Releases page gets `M51UltraCam-v8.3.0.apk` → in-app **Check Updates** offers it.
 
+## 11. Portrait studio (v8.4)
+- [ ] Portrait panel (tap the f-stop chip) shows **DEPTH / SKIN / POP** sliders.
+- [ ] Shoot a person against a window or a street: hair edge must follow real hair, not a cutout line.
+- [ ] Background must get progressively blurrier with distance; the floor a metre behind the subject
+      should stay readable at DEPTH ≈ 0.3 and melt at DEPTH ≈ 0.9.
+- [ ] SKIN at 0.6: skin smooth but pores/lips/lashes still visible. At 1.0: soft. At 0: untouched.
+- [ ] Backlit face should be lifted, not crushed; eyes should look crisper than the cheeks.
+
+## 12. Zoom clarity (v8.4)
+- [ ] Telemetry should show `Super-Res … full-sensor readout` during a ≥2x shot (proves the HAL zoom
+      is no longer cropping the capture).
+- [ ] At 25x-50x, flat areas (sky, walls) must be free of colour speckle, and edges crisp without a
+      white rim. Compare a 10x and a 50x shot of a sign: letters should stay legible at 10x.
+- [ ] Report if 50x still looks mushy — that would mean the sensor readout is still being cropped
+      somewhere upstream.
+
 ## What to report back
 - Zoom: is 30x/50x better, and is `DET` the right default vs `MAX`?
 - Astro: the printed seconds + ISO.

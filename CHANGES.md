@@ -265,3 +265,61 @@ Version: `versionCode 19`, `versionName "8.2.0-AstroTuned"`.
       so "Check Updates" finally has a permanent, installable download to offer.
 
 Version: `versionCode 20`, `versionName "8.3.0-ProWorkflow"`.
+
+## Round 8 — v8.4 "Portrait + Zoom" (the two complaints, at the root)
+
+### Zoom: the resolution was being thrown away before our pipeline ever saw it
+
+35. **CameraX zoom no longer crops the capture** (`engine/M51CameraController.kt`)
+    - The app pushed CameraX digital zoom up to 4x. The HAL then crops the sensor and **upscales the
+      crop back to 4624 px**, so at 50x the frame our ISP received contained only ≈23 px of real
+      sensor data — the rest was Samsung interpolation — and our drizzle then magnified that.
+    - The burst now drops the use-case zoom back to **1.0 for the capture** (preview keeps its zoom)
+      and crops in our own ISP: 4624/50 = **92 real pixels** instead of 23. That is 4x more linear
+      detail at maximum reach before any processing.
+    - Burst depth also scales with reach: 6 frames ≤8x, 8 frames ≤20x, 10 frames beyond, minus 2 when
+      thermally throttled.
+
+36. **New stage: `nativeZoomClarityRestore` — magnification-matched band reconstruction**
+    - The old finisher sharpened with 1-3 px and 4-12 px kernels. At 40x one sensor pixel covers ~10
+      output pixels, so the blur being fought was ~10 px wide: fixed kernels only added crunch.
+    - Radii are now derived from the measured `outW / cropW` (fine 0.25×, mid 0.60×, coarse 1.25×),
+      with gains weighted to partially invert a Gaussian PSF, per-band noise gating, and an overshoot
+      clamp so hard edges gain no rim.
+    - New **edge-preserving pre-denoise before sharpening** (3x3 bilateral, range sigma from the
+      measured noise floor) — deconvolution-like gain on noisy data is exactly what made 50x crunchy.
+    - Chroma is cleaned with a reach-scaled blur that only replaces colour in low-gradient areas,
+      which removes the colour speckle without washing out real colour edges.
+    - The Hybrid Zoom Refiner now backs off with reach (×0.42 at 25x+) so the image is not
+      double-crunched.
+
+### Portrait: rebuilt as a real portrait engine, not a mask blur
+
+37. **Three aligned frames instead of one** (`engine/M51CameraController.kt`)
+    - Portrait now fuses 3 frames (2 when throttled) through the tile-aligned stack in **neutral
+      mode** — no night tone curve, no look — so the portrait stage is the only stage that grades.
+      Result: skin and shadow noise drop roughly by √3 without a denoiser smearing pores.
+
+38. **New stage: `nativeApplyPortraitStudio`** (`cpp/m51_native_isp.cpp`)
+    - **Matte refinement:** the 512 px neural mask is guided-filtered at half resolution and then
+      refined *at full resolution* with a joint bilateral pass in the edge band — hair and shoulder
+      boundaries follow the real edge instead of a 2 px staircase.
+    - **Depth ramp:** blur radius is modulated per pixel by a distance proxy (background confidence +
+      ground-plane prior), so the floor behind the subject stays readable and the far background
+      melts — the difference between "portrait lens" and "pasted cutout". Slider: DEPTH.
+    - **Disc bokeh + highlight bloom:** three cascaded boxes give a near-disc PSF, and background
+      speculars are re-blurred wider and added back, producing round bokeh balls.
+    - **Skin pipeline:** YCbCr skin detection + frequency separation (base smoothed, pore-level detail
+      retained), never bleeding into hair, eyes or lips. Slider: SKIN.
+    - **Face light + eye snap:** ML Kit accurate face boxes drive a radial fill light on under-exposed
+      faces and a stronger micro-contrast pass over the eye band.
+    - **Subject pop:** halo-clamped micro-contrast on the foreground only, plus mild background
+      desaturation, cool shift and vignette. Slider: POP.
+
+39. **UI** (`ui/CameraScreen.kt`): portrait panel gains DEPTH / SKIN / POP sliders next to the f-stop
+    and bokeh-shape chips; all three persist in `CameraSettingsStore`.
+
+40. **Native signature change:** `nativeAlignAndStackNight(..., nightTone, gradeOutput)` — night and
+    astro pass `true, true`, portrait passes `false, false`.
+
+Version: `versionCode 21`, `versionName "8.4.0-PortraitZoom"`.
