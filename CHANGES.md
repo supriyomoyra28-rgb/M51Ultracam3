@@ -117,3 +117,53 @@ on this branch. Still not tested on a physical Galaxy M51.
       "downgrade update", and the debug `-debug` suffix needed string surgery.
     - Now: `isNewerVersion()` compares dotted components; non-numeric tags still fall back to
       inequality so odd releases are never hidden.
+
+## Round 4 — v8.0 Hybrid Zoom
+
+The project zip is now `M51UltraCam_v8.0_HybridZoom_Project.zip`.
+`patches/m51-v8-hybrid-zoom.patch` is the full diff against the v7.0 source.
+
+### Fix: 50x zoom was interpolation, not detail
+
+The old Bayer-SR merge produced a fixed 2400 px long edge for anything above 15x. A 50x crop of a
+4000 px RAW is ~80 px wide, so that was a **30x interpolation** — the reason 30x-50x shots looked
+smeared no matter how many frames were stacked. v8.0 changes the math:
+
+16. **Profile-capped output resolution** (`model/CameraModels.kt`, `processing/ComputationalPipeline.kt`)
+    - `ZoomQualityProfile` = NATURAL (5 px per sensor px), BALANCED (8), DETAIL (10, default), MAX (16).
+    - Output long edge = `clamp(roiLong * profile.maxUpscale, 1080, legacyTarget)`.
+    - 50x now lands at 1080–1280 px of genuinely resolved detail instead of 2400 px of guesswork.
+
+17. **Adaptive sub-pixel sampling** (`engine/M51CameraController.kt`)
+    - 6 RAW frames below 8x, 8 up to 20x, 10 above — Levoy-style drizzle only gains resolution from
+      more shifted samples.
+    - Anti-blur floor tightens with reach: 1/160 s from 5x, 1/200 s from 10x.
+
+18. **Native Hybrid Zoom Refiner** (`cpp/m51_native_isp.cpp`, `nativeisp/NativeIspBridge.kt`,
+    `processing/ComputationalPipeline.kt`)
+    - `nativeZoomFinisher`: 6-core, luminance-only multi-scale unsharp (radius 1–3 and 4–12).
+    - **Halo guard**: the fine correction is clamped to the local contrast envelope, so hard edges
+      never gain white rims (the classic failure of aggressive sharpening).
+    - Noise-gated edges from a measured MAD noise floor; zoom-scaled chroma denoise (radius 1–4);
+      highlight roll-off and shadow guard.
+    - Applied to both the Bayer-SR path and the JPEG Super-Res path, ramped in from 1.8x to 4x.
+
+19. **Camera Assistant (One UI / Expert RAW parity)** (`model/CameraModels.kt`,
+    `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - `CaptureAssistantConfig`: speed-vs-quality capture priority, HAL `DISTORTION_CORRECTION_MODE`,
+      NIGHT 5/8/12 and ASTRO 8/12 stack depths.
+
+20. **Cinema 24** (`model/CameraModels.kt`, `engine/M51CameraController.kt`)
+    - `ProVideoConfig.lockCinemaFps` sets `CONTROL_AE_TARGET_FPS_RANGE` to the selected cadence so the
+      HAL cannot drift 24p footage to 30 fps.
+
+21. **Pro editor handoff** (`storage/ProEditorBridge.kt`, `ui/CameraScreen.kt`)
+    - OPEN IN chooser targets Lightroom, Capture One, Snapseed, DxO PhotoLab and Imaging Edge with the
+      right MIME per format (DNG / HEIC / JPEG).
+    - XMP sidecar export (mode, engine, zoom, profile, ISO, shutter as keywords) written next to the
+      photo, falling back to Download/M51UltraCam.
+
+22. **New launcher icon** (`res/drawable/ic_launcher_*.xml`) — golden six-blade aperture around a
+    deep-field star on a night-sky gradient, plus a monochrome themed layer.
+
+Version: `versionCode 17`, `versionName "8.0.0-HybridZoom"`.
