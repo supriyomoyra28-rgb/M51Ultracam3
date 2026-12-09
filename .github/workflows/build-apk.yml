@@ -1,4 +1,4 @@
-name: Build M51 UltraCam v3.1 APK
+name: Build M51 UltraCam v8.1 APK
 
 on:
   push:
@@ -15,6 +15,7 @@ jobs:
       - name: Unzip M51 UltraCam Project
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+          if [ -z "$ZIP_FILE" ]; then echo 'No project zip found'; exit 1; fi
           echo "Unzipping $ZIP_FILE"
           unzip -o "$ZIP_FILE" -d build_src
 
@@ -37,15 +38,35 @@ jobs:
 
       - name: Build Installable Debug APK
         run: |
+          set -o pipefail
           PROJ_DIR=$(dirname "$(find build_src -name 'settings.gradle.kts' | head -n 1)")
           echo "Building inside $PROJ_DIR"
           cd "$PROJ_DIR"
-          gradle assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Report compiler errors as annotations
+        if: failure()
+        run: |
+          set +e
+          [ -f build.log ] || exit 0
+          grep -E "^e: |error:|Execution failed for task" build.log | head -n 12 | while IFS= read -r line; do
+            echo "::error::${line:0:900}"
+          done
+          exit 0
+
+      - name: Upload build log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: M51UltraCam-v8.1-build-log
+          path: build.log
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload M51 UltraCam Installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: M51UltraCam-v3.1-Installable-APK
+          name: M51UltraCam-v8.1-Installable-APK
           path: build_src/**/app/build/outputs/apk/debug/*.apk
           retention-days: 30
           

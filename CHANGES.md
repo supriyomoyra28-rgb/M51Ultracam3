@@ -1,0 +1,214 @@
+# M51 UltraCam — Changes (Galaxy M51 camera fixes)
+
+Source changes are applied inside `M51UltraCam_v6.0_Levoy_BayerSR_Project (1).zip`, which is what
+`.github/workflows/build-apk.yml` builds from. `patches/m51-camera-fixes.patch` is the same change as
+a readable diff for review.
+
+## Fixes
+
+1. **RAW .DNG toggle no longer swallows other modes** (`ui/CameraScreen.kt`)
+   - Before: with "RAW .DNG" on, the standalone DNG branch ran first for every non-OCR mode.
+     HDR+, Night, and Portrait shots became one unprocessed frame, and a 5x zoom shot saved a
+     full-frame, unzoomed DNG.
+   - Now: standalone DNG is used only for AI AUTO and PRO shots at zoom below 1.8x. Zoom shots
+     on AI AUTO, HDR+, and PRO still get a DNG sidecar through the Bayer Super-Res path.
+
+2. **Correct EXIF metadata** (`storage/MediaSaver.kt`)
+   - Software tag said "M51 UltraCam v4.3 Xperia 64MP", a leftover from another build. It now reads
+     "M51 UltraCam v6.0 Levoy BayerSR".
+   - Added `DateTime` and `DateTimeOriginal`, which were missing.
+   - Orientation is set to normal, because pixels are already rotated upright before saving.
+
+3. **HDR+ exposure brackets are now reliable** (`engine/M51CameraController.kt`)
+   - Before: exposure compensation was changed without waiting for CameraX to apply it, then the
+     code slept a fixed 220 ms. A zero-shutter-lag frame from the previous EV could be reused,
+     which would make the three brackets nearly identical.
+   - Now: waits for the CameraX future to complete, then keeps the 220 ms settle time.
+
+4. **Max JPEG quality for multi-frame inputs** (`engine/M51CameraController.kt`)
+   - `ImageCapture` now uses `setJpegQuality(100)`. HDR+, Night, and Super-Res decode these JPEGs,
+     so compression noise hurts alignment and merging.
+
+## Not verified
+
+- **v6.0 round not compiled at the time.** The v7.0 project now builds green in GitHub Actions.
+- **Not tested on a Galaxy M51.** The changes are logic fixes. Image quality still needs device
+  testing before anyone calls it "flagship".
+
+## Not changed (decisions for you)
+
+- `versionName` / `versionCode` are unchanged. Bumping them affects `UpdateChecker`, which compares
+  `BuildConfig.VERSION_NAME` against the latest release tag.
+- The signing keystore and its passwords are still committed in `app/`.
+- Night and HDR+ still stack JPEG frames. Moving them to the RAW burst path would be the next
+  biggest quality gain on the M51, but it needs device testing for exposure and timing.
+
+## Round 2 — RAW Night Sight and fallbacks
+
+5. **Night Sight on the 10-bit Bayer RAW path** (`engine/M51CameraController.kt`, `engine/BayerRawBurstCapturer.kt`)
+   - NIGHT now captures 6 RAW frames when the camera supports RAW and zoom is below 1.8x.
+   - A new `maxShutterCapNs` ceiling (1/4 s) shortens long AE exposures and raises ISO to match.
+     All frames then share one fixed exposure, so the Bayer-domain stack stays consistent.
+   - Alignment, merge, and tone mapping reuse the existing C++17 RAW HDR+ pipeline.
+
+6. **Fallbacks instead of dead ends** (`ui/CameraScreen.kt`)
+   - RAW+ falls back to the HDR+ JPEG pipeline if the RAW burst fails.
+   - Bayer Super-Res zoom falls back to the JPEG Super-Res pipeline at the same zoom.
+   - Night RAW falls back to the JPEG night stack.
+   - Each fallback rebinds the preview first, because a RAW burst releases the camera.
+   - The capture logic is now one `triggerCapture()` with a shared `runJpegCapture()`.
+
+Still not verified on a device. The changes compile in GitHub Actions, but image quality and timing need testing on a Galaxy M51.
+
+## Round 3 — v7.0 Pro Capture Suite
+
+The project zip is now `M51UltraCam_v7.0_ProCaptureSuite_Project.zip` (the v6.0 zip was replaced).
+`patches/m51-v7-pro-capture-suite.patch` is the full diff against the v6.0 source.
+
+New files:
+
+- `settings/CameraSettingsStore.kt` — 33-key `SharedPreferences` store + `CameraSettings` data class.
+- `ai/SmartSceneAdvisor.kt` — pure, testable AI Director logic (no Android/ML Kit dependency).
+- `model/CaptureStats.kt` — per-shot pipeline/timing/size telemetry.
+
+7. **Persistent pro settings** (`ui/CameraScreen.kt`, `settings/CameraSettingsStore.kt`)
+   - Settings are restored before `initialize()` and saved (debounced 500 ms) on every change.
+   - Zoom, tune sliders, LUT strength, video config, flash, grid, WB, RAW/AI toggles and the new
+     capture-suite options all survive restart and process death.
+
+8. **Pro Capture Suite** (`ui/CameraScreen.kt`, `engine/M51CameraController.kt`)
+   - Self-timer 2/3/5/10 s with a full-screen countdown that can be cancelled by tapping.
+   - Burst 3/5/7/10 frames via `captureBurstPhotos()` (AI AUTO / PRO at zoom < 1.8x).
+   - Intervalometer every 2/5/10/30 s × 3/5/10 shots, with a tappable stop badge.
+   - HDR bracket count is configurable (3 frames at −1.5/0/+1.5 EV, or 5 at −2…+2 EV).
+
+9. **AI Director** (`ai/SmartSceneAdvisor.kt`, `ui/CameraScreen.kt`)
+   - Suggests SCAN for text, PORTRAIT when faces are present, NIGHT in low light, HDR+ when both
+     histogram ends carry mass, and AI AUTO when the scene becomes balanced.
+   - Presented as one tappable chip; it never changes the mode on its own.
+
+10. **Astro mode** (`model/CameraModels.kt`, `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - New `CaptureMode.ASTRO`; 8 fixed 2 s / ISO 1600 RAW frames go through `captureRawBurst()`
+      and the C++17 RAW stack, with a JPEG night-stack fallback.
+
+11. **HEIF output** (`model/CameraModels.kt`, `storage/HeifEncoder.kt`, `storage/MediaSaver.kt`)
+    - `ImageFormatChoice.HEIF` writes `.heic` through `androidx.heifwriter` — one HEVC intra frame in a
+      real HEIF container, bitmap converted to planar I420 in 64-row bands.
+    - The encode runs before the MediaStore insert, so the filename/MIME always match the bytes;
+      if the device's HEVC encoder refuses, the shot is saved as JPEG (never lost).
+    - EXIF is written for JPEG only.
+
+12. **Gallery strip, viewer and telemetry** (`ui/CameraScreen.kt`, `storage/MediaSaver.kt`)
+    - Last 8 shots shown above the mode selector; viewer supports share and delete.
+    - `CaptureStats` records backend, engine, processing time and file size for every shot.
+
+13. **Video: 60 fps and EIS toggle** (`model/CameraModels.kt`, `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - `ProVideoConfig.stabilizationEnabled` drives `CONTROL_VIDEO_STABILIZATION_MODE`
+      (default true, i.e. unchanged behaviour) and the config is re-bound when it changes.
+
+14. **Version bump** — `versionCode 16`, `versionName "7.0.0-ProCaptureSuite"`. `UpdateChecker`
+    still compares the version string, so publish the release tag as `v7.0.0-ProCaptureSuite`.
+
+Verified: the project compiles end-to-end in GitHub Actions (`assembleDebug`, Kotlin + C++17 NDK)
+on this branch. Still not tested on a physical Galaxy M51.
+
+15. **Update checker: numeric version comparison** (`update/UpdateChecker.kt`)
+    - Before: any tag != installed version counted as an update, so an older release offered a
+      "downgrade update", and the debug `-debug` suffix needed string surgery.
+    - Now: `isNewerVersion()` compares dotted components; non-numeric tags still fall back to
+      inequality so odd releases are never hidden.
+
+## Round 4 — v8.0 Hybrid Zoom
+
+The project zip is now `M51UltraCam_v8.0_HybridZoom_Project.zip`.
+`patches/m51-v8-hybrid-zoom.patch` is the full diff against the v7.0 source.
+
+### Fix: 50x zoom was interpolation, not detail
+
+The old Bayer-SR merge produced a fixed 2400 px long edge for anything above 15x. A 50x crop of a
+4000 px RAW is ~80 px wide, so that was a **30x interpolation** — the reason 30x-50x shots looked
+smeared no matter how many frames were stacked. v8.0 changes the math:
+
+16. **Profile-capped output resolution** (`model/CameraModels.kt`, `processing/ComputationalPipeline.kt`)
+    - `ZoomQualityProfile` = NATURAL (5 px per sensor px), BALANCED (8), DETAIL (10, default), MAX (16).
+    - Output long edge = `clamp(roiLong * profile.maxUpscale, 1080, legacyTarget)`.
+    - 50x now lands at 1080–1280 px of genuinely resolved detail instead of 2400 px of guesswork.
+
+17. **Adaptive sub-pixel sampling** (`engine/M51CameraController.kt`)
+    - 6 RAW frames below 8x, 8 up to 20x, 10 above — Levoy-style drizzle only gains resolution from
+      more shifted samples.
+    - Anti-blur floor tightens with reach: 1/160 s from 5x, 1/200 s from 10x.
+
+18. **Native Hybrid Zoom Refiner** (`cpp/m51_native_isp.cpp`, `nativeisp/NativeIspBridge.kt`,
+    `processing/ComputationalPipeline.kt`)
+    - `nativeZoomFinisher`: 6-core, luminance-only multi-scale unsharp (radius 1–3 and 4–12).
+    - **Halo guard**: the fine correction is clamped to the local contrast envelope, so hard edges
+      never gain white rims (the classic failure of aggressive sharpening).
+    - Noise-gated edges from a measured MAD noise floor; zoom-scaled chroma denoise (radius 1–4);
+      highlight roll-off and shadow guard.
+    - Applied to both the Bayer-SR path and the JPEG Super-Res path, ramped in from 1.8x to 4x.
+
+19. **Camera Assistant (One UI / Expert RAW parity)** (`model/CameraModels.kt`,
+    `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - `CaptureAssistantConfig`: speed-vs-quality capture priority, HAL `DISTORTION_CORRECTION_MODE`,
+      NIGHT 5/8/12 and ASTRO 8/12 stack depths.
+
+20. **Cinema 24** (`model/CameraModels.kt`, `engine/M51CameraController.kt`)
+    - `ProVideoConfig.lockCinemaFps` sets `CONTROL_AE_TARGET_FPS_RANGE` to the selected cadence so the
+      HAL cannot drift 24p footage to 30 fps.
+
+21. **Pro editor handoff** (`storage/ProEditorBridge.kt`, `ui/CameraScreen.kt`)
+    - OPEN IN chooser targets Lightroom, Capture One, Snapseed, DxO PhotoLab and Imaging Edge with the
+      right MIME per format (DNG / HEIC / JPEG).
+    - XMP sidecar export (mode, engine, zoom, profile, ISO, shutter as keywords) written next to the
+      photo, falling back to Download/M51UltraCam.
+
+22. **New launcher icon** (`res/drawable/ic_launcher_*.xml`) — golden six-blade aperture around a
+    deep-field star on a night-sky gradient, plus a monochrome themed layer.
+
+Version: `versionCode 17`, `versionName "8.0.0-HybridZoom"`.
+
+## Round 5 — v8.1 "M51-Hardened"
+
+Everything here is a device-reality fix: the parts of a camera app that only break on real
+Galaxy M51 hardware (Snapdragon 730G, IMX682 without OIS, 6 GB RAM, Samsung HAL).
+
+23. **Astro exposure is clamped to the sensor's real limit** (`hardware/Camera2Caps.kt`,
+    `engine/M51CameraController.kt`, `engine/BayerRawBurstCapturer.kt`)
+    - Astro asked for a fixed 2 s / ISO 1600. The IMX682 reports a max exposure well below 2 s, so
+      the HAL either ignored the request (black frame) or rejected the burst.
+    - `Camera2Caps` now reads `SENSOR_INFO_EXPOSURE_TIME_RANGE`, `SENSOR_INFO_SENSITIVITY_RANGE`,
+      `REQUEST_AVAILABLE_CAPABILITIES` and `LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION` once per lens.
+    - Astro computes `shutter = clamp(2 s, sensor range)` and keeps exposure × ISO constant, so a
+      shorter ceiling is compensated with (clamped) ISO instead of producing a black frame.
+    - The burst capturer additionally refuses manual ISO/exposure entirely when the lens has no
+      `MANUAL_SENSOR` capability, and clamps otherwise.
+
+24. **Tripod mode for Night RAW** (`hardware/StabilityMonitor.kt`, `engine/M51CameraController.kt`,
+    `ui/CameraScreen.kt`)
+    - A new accelerometer monitor classifies handheld vs still (deviation of the gravity vector).
+    - On a tripod the 1/4 s anti-blur ceiling is dropped so AE can use the sensor's long end — the
+      GCam "astrophotography on tripod" behaviour the M51 never had (it has no OIS).
+    - Handheld keeps the ceiling. A `TRIPOD LOCKED` badge appears in NIGHT / ASTRO.
+
+25. **Thermal guard** (`hardware/ThermalGuard.kt`, `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - Reads `PowerManager.getCurrentThermalStatus()` every 4 s.
+    - MODERATE+: night stack 8 → 4 frames, HDR/NIGHT JPEG frames halved, Bayer-SR burst −2 frames.
+    - SEVERE+: astro and night RAW return null so the JPEG path runs instead of a throttled burst.
+    - A `THERMAL WARM/SEVERE` badge explains why the phone is shooting shallower stacks.
+
+26. **4K60 is impossible on the 730G** (`model/CameraModels.kt`, `engine/M51CameraController.kt`,
+    `ui/CameraScreen.kt`)
+    - `ProVideoConfig.sanitized()` clamps 4K to 30 fps; the UI switches to 1080p when 60 fps is
+      picked, and the GPU-LUT recorder only ever receives a sanitized config. No more "recording
+      failed" after the encoder rejects the profile.
+
+27. **Photo viewer no longer OOMs on 64 MP** (`ui/CameraScreen.kt`)
+    - It used to `BitmapFactory.decodeFileDescriptor()` the full frame (~256 MB ARGB). It now probes
+      bounds and samples down to ~2048 px on the long edge.
+
+28. **HAL inspector in the telemetry dialog** (`ui/CameraScreen.kt`)
+    - Shows the active lens's real exposure range, ISO range, OIS flag, MANUAL_SENSOR support,
+      current thermal state and tripod state.
+
+Version: `versionCode 18`, `versionName "8.1.0-M51Hardened"`.
