@@ -1,6 +1,6 @@
 --- a/README.md	2026-12-08 18:29:22.000000000 +0000
-+++ b/README.md	2026-12-09 14:51:31.475774208 +0000
-@@ -1,18 +1,35 @@
++++ b/README.md	2026-12-09 15:06:18.836256180 +0000
+@@ -1,18 +1,36 @@
 -# M51 UltraCam v3.1 Verified Gold — Audited for Samsung Galaxy M51
 +# M51 UltraCam v7.0 Pro Capture Suite — Audited for Samsung Galaxy M51
  
@@ -45,10 +45,11 @@
 +2. Open **Actions** → **Build M51 UltraCam v7.0 APK** → **Run workflow**.
 +3. Download the **M51UltraCam-v7.0-Installable-APK** artifact to your Samsung Galaxy M51 and install.
 +
-+## Known limits
++## Build status
 +
-+* Not compiled in this environment (no Android SDK/NDK available here); CI does the real build.
-+* Not physically tested on a Galaxy M51 — Astro mode wants a tripod (the M51 has no OIS).
++* Compiles end-to-end (Kotlin + C++17 NDK + `assembleDebug`) in GitHub Actions on this branch.
++* Not physically tested on a Galaxy M51 yet — Astro mode wants a tripod (the M51 has no OIS),
++  and HEIF availability depends on the device's HEVC encoder (falls back to JPEG).
 +* Volume keys work as a hardware shutter.
 --- a/app/build.gradle.kts	2026-12-09 05:35:10.000000000 +0000
 +++ b/app/build.gradle.kts	2026-12-09 14:59:37.670229887 +0000

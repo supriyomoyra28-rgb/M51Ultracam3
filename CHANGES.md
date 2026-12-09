@@ -31,9 +31,7 @@ a readable diff for review.
 
 ## Not verified
 
-- **Not compiled.** The sandbox has no Android SDK, so the APK wasn't built. The edited Kotlin files
-  were checked for syntax with a tree-sitter Kotlin parser, which passes. Type checking happens when
-  the GitHub Actions build runs.
+- **v6.0 round not compiled at the time.** The v7.0 project now builds green in GitHub Actions.
 - **Not tested on a Galaxy M51.** The changes are logic fixes. Image quality still needs device
   testing before anyone calls it "flagship".
 
@@ -111,7 +109,8 @@ New files:
 14. **Version bump** — `versionCode 16`, `versionName "7.0.0-ProCaptureSuite"`. `UpdateChecker`
     still compares the version string, so publish the release tag as `v7.0.0-ProCaptureSuite`.
 
-Still not compiled here (no Android SDK in this sandbox) and still not tested on a Galaxy M51.
+Verified: the project compiles end-to-end in GitHub Actions (`assembleDebug`, Kotlin + C++17 NDK)
+on this branch. Still not tested on a physical Galaxy M51.
 
 15. **Update checker: numeric version comparison** (`update/UpdateChecker.kt`)
     - Before: any tag != installed version counted as an update, so an older release offered a
