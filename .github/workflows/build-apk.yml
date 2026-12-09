@@ -1,4 +1,4 @@
-name: Build M51 UltraCam v3.1 APK
+name: Build M51 UltraCam v7.0 APK
 
 on:
   push:
@@ -15,6 +15,7 @@ jobs:
       - name: Unzip M51 UltraCam Project
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' -print -quit)
+          if [ -z "$ZIP_FILE" ]; then echo 'No project zip found'; exit 1; fi
           echo "Unzipping $ZIP_FILE"
           unzip -o "$ZIP_FILE" -d build_src
 
@@ -45,7 +46,7 @@ jobs:
       - name: Upload M51 UltraCam Installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: M51UltraCam-v3.1-Installable-APK
+          name: M51UltraCam-v7.0-Installable-APK
           path: build_src/**/app/build/outputs/apk/debug/*.apk
           retention-days: 30
           

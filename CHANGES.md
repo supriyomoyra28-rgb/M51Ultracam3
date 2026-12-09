@@ -61,3 +61,57 @@ a readable diff for review.
    - The capture logic is now one `triggerCapture()` with a shared `runJpegCapture()`.
 
 Still not verified on a device. The changes compile in GitHub Actions, but image quality and timing need testing on a Galaxy M51.
+
+## Round 3 — v7.0 Pro Capture Suite
+
+The project zip is now `M51UltraCam_v7.0_ProCaptureSuite_Project.zip` (the v6.0 zip was replaced).
+`patches/m51-v7-pro-capture-suite.patch` is the full diff against the v6.0 source.
+
+New files:
+
+- `settings/CameraSettingsStore.kt` — 33-key `SharedPreferences` store + `CameraSettings` data class.
+- `ai/SmartSceneAdvisor.kt` — pure, testable AI Director logic (no Android/ML Kit dependency).
+- `model/CaptureStats.kt` — per-shot pipeline/timing/size telemetry.
+
+7. **Persistent pro settings** (`ui/CameraScreen.kt`, `settings/CameraSettingsStore.kt`)
+   - Settings are restored before `initialize()` and saved (debounced 500 ms) on every change.
+   - Zoom, tune sliders, LUT strength, video config, flash, grid, WB, RAW/AI toggles and the new
+     capture-suite options all survive restart and process death.
+
+8. **Pro Capture Suite** (`ui/CameraScreen.kt`, `engine/M51CameraController.kt`)
+   - Self-timer 2/3/5/10 s with a full-screen countdown that can be cancelled by tapping.
+   - Burst 3/5/7/10 frames via `captureBurstPhotos()` (AI AUTO / PRO at zoom < 1.8x).
+   - Intervalometer every 2/5/10/30 s × 3/5/10 shots, with a tappable stop badge.
+   - HDR bracket count is configurable (3 frames at −1.5/0/+1.5 EV, or 5 at −2…+2 EV).
+
+9. **AI Director** (`ai/SmartSceneAdvisor.kt`, `ui/CameraScreen.kt`)
+   - Suggests SCAN for text, PORTRAIT when faces are present, NIGHT in low light, HDR+ when both
+     histogram ends carry mass, and AI AUTO when the scene becomes balanced.
+   - Presented as one tappable chip; it never changes the mode on its own.
+
+10. **Astro mode** (`model/CameraModels.kt`, `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - New `CaptureMode.ASTRO`; 8 fixed 2 s / ISO 1600 RAW frames go through `captureRawBurst()`
+      and the C++17 RAW stack, with a JPEG night-stack fallback.
+
+11. **HEIF output** (`model/CameraModels.kt`, `storage/MediaSaver.kt`)
+    - `ImageFormatChoice.HEIF` writes `.heic` (HEVC, ~50% smaller), JPEG otherwise; EXIF is written
+      for JPEG only.
+
+12. **Gallery strip, viewer and telemetry** (`ui/CameraScreen.kt`, `storage/MediaSaver.kt`)
+    - Last 8 shots shown above the mode selector; viewer supports share and delete.
+    - `CaptureStats` records backend, engine, processing time and file size for every shot.
+
+13. **Video: 60 fps and EIS toggle** (`model/CameraModels.kt`, `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - `ProVideoConfig.stabilizationEnabled` drives `CONTROL_VIDEO_STABILIZATION_MODE`
+      (default true, i.e. unchanged behaviour) and the config is re-bound when it changes.
+
+14. **Version bump** — `versionCode 16`, `versionName "7.0.0-ProCaptureSuite"`. `UpdateChecker`
+    still compares the version string, so publish the release tag as `v7.0.0-ProCaptureSuite`.
+
+Still not compiled here (no Android SDK in this sandbox) and still not tested on a Galaxy M51.
+
+15. **Update checker: numeric version comparison** (`update/UpdateChecker.kt`)
+    - Before: any tag != installed version counted as an update, so an older release offered a
+      "downgrade update", and the debug `-debug` suffix needed string surgery.
+    - Now: `isNewerVersion()` compares dotted components; non-numeric tags still fall back to
+      inequality so odd releases are never hidden.
