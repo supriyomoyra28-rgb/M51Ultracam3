@@ -44,3 +44,20 @@ a readable diff for review.
 - The signing keystore and its passwords are still committed in `app/`.
 - Night and HDR+ still stack JPEG frames. Moving them to the RAW burst path would be the next
   biggest quality gain on the M51, but it needs device testing for exposure and timing.
+
+## Round 2 — RAW Night Sight and fallbacks
+
+5. **Night Sight on the 10-bit Bayer RAW path** (`engine/M51CameraController.kt`, `engine/BayerRawBurstCapturer.kt`)
+   - NIGHT now captures 6 RAW frames when the camera supports RAW and zoom is below 1.8x.
+   - A new `maxShutterCapNs` ceiling (1/4 s) shortens long AE exposures and raises ISO to match.
+     All frames then share one fixed exposure, so the Bayer-domain stack stays consistent.
+   - Alignment, merge, and tone mapping reuse the existing C++17 RAW HDR+ pipeline.
+
+6. **Fallbacks instead of dead ends** (`ui/CameraScreen.kt`)
+   - RAW+ falls back to the HDR+ JPEG pipeline if the RAW burst fails.
+   - Bayer Super-Res zoom falls back to the JPEG Super-Res pipeline at the same zoom.
+   - Night RAW falls back to the JPEG night stack.
+   - Each fallback rebinds the preview first, because a RAW burst releases the camera.
+   - The capture logic is now one `triggerCapture()` with a shared `runJpegCapture()`.
+
+Still not verified on a device. The changes compile in GitHub Actions, but image quality and timing need testing on a Galaxy M51.
