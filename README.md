@@ -1,10 +1,19 @@
-# M51 UltraCam v8.2 Astro-Tuned
+# M51 UltraCam v8.3 Pro-Workflow
 
 An Android camera app tuned for the **Samsung Galaxy M51** (Snapdragon 730G / Adreno 618 / Sony IMX682):
 Jetpack Compose UI, CameraX + Camera2, an OpenGL ES 3.0 LUT viewfinder and a C++17 NDK ISP.
 
-The buildable Android project lives in `M51UltraCam_v8.2_AstroTuned_Project.zip`; GitHub Actions
+The buildable Android project lives in `M51UltraCam_v8.3_ProWorkflow_Project.zip`; GitHub Actions
 unzips it and produces an installable debug APK.
+
+## v8.3 — install & workflow
+
+* The CI APK now uses the same applicationId and signing key as a normal build, so it **upgrades the
+  app in place** and keeps your settings (it no longer installs as `…camera.debug`).
+* **MACRO 5MP** pill for the fixed-focus macro lens (identified by sensor size, because the HAL
+  mislabels its facing); macro captures always use the JPEG single-frame path.
+* **Tag-triggered releases**: `git tag v8.3.0 && git push origin v8.3.0` builds and publishes
+  `M51UltraCam-v8.3.0.apk` on the Releases page — which is what the in-app updater reads.
 
 ## v8.2 — tuned to the measured sensor
 

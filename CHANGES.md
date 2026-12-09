@@ -239,3 +239,29 @@ designed around, so the mode needed retuning rather than clamping.
     for the "64 MP" and 50x claims (16 MP native, 2× Lanczos SR, 92 px crop at 50x).
 
 Version: `versionCode 19`, `versionName "8.2.0-AstroTuned"`.
+
+## Round 7 — v8.3 "Pro-Workflow"
+
+32. **The APK now upgrades in place** (`app/build.gradle.kts`)
+    - The debug build type had `applicationIdSuffix = ".debug"` and `versionNameSuffix = "-debug"`,
+      so every CI APK installed as a *second* app (`com.m51ultracam.camera.debug`) with its own
+      settings store.
+    - Both suffixes are gone: same `applicationId`, same committed signing key → the artifact installs
+      straight over the existing M51 UltraCam and keeps saved settings. (Uninstall the old
+      `...camera.debug` copy once.)
+
+33. **MACRO mode for the 5 MP fixed-focus lens** (`ui/CameraScreen.kt`)
+    - The M51 macro is reported by the Samsung HAL with a "FRONT" facing value, so it is identified by
+      sensor size instead: any still sensor under 8 MP that is not the main (0) or selfie (1) lens.
+    - New `MACRO 5MP` pill in the lens row switches to it, and switches back to the main lens on a
+      second tap.
+    - Captures on the macro lens are forced to the JPEG single-frame path — it has no manual sensor,
+      no useful RAW stack, and multi-frame alignment only adds ghosting at macro distances.
+
+34. **Tag-triggered releases** (`.github/workflows/release-apk.yml`)
+    - Pushing a tag like `v8.3.0` builds the APK and publishes it as a GitHub Release with
+      `M51UltraCam-<tag>.apk` attached, using `permissions: contents: write`.
+    - That is exactly what the in-app `UpdateChecker` reads (`/releases/latest` → first `.apk` asset),
+      so "Check Updates" finally has a permanent, installable download to offer.
+
+Version: `versionCode 20`, `versionName "8.3.0-ProWorkflow"`.
