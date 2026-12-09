@@ -801,8 +801,8 @@
 +    }
 +}
 --- a/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	1970-01-01 00:00:00.000000000 +0000
-+++ b/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	2026-12-09 15:01:34.118818035 +0000
-@@ -0,0 +1,112 @@
++++ b/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	2026-12-09 15:03:32.071413809 +0000
+@@ -0,0 +1,113 @@
 +package com.m51ultracam.camera.storage
 +
 +import android.content.Context
@@ -860,7 +860,8 @@
 +                writer.start()
 +                // androidx.heifwriter 1.1.0: addYuvBuffer(format, planar I420 ByteArray)
 +                writer.addYuvBuffer(ImageFormat.YUV_420_888, toI420(working, width, height))
-+                writer.stop()
++                // heifwriter 1.1.0: stop(timeoutMs) waits for the HEVC encoder to flush.
++                writer.stop(2000)
 +            } finally {
 +                runCatching { writer?.close() }
 +            }
