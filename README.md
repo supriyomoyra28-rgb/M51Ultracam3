@@ -1,10 +1,21 @@
-# M51 UltraCam v8.0 Hybrid Zoom
+# M51 UltraCam v8.1 M51-Hardened
 
 An Android camera app tuned for the **Samsung Galaxy M51** (Snapdragon 730G / Adreno 618 / Sony IMX682):
 Jetpack Compose UI, CameraX + Camera2, an OpenGL ES 3.0 LUT viewfinder and a C++17 NDK ISP.
 
-The buildable Android project lives in `M51UltraCam_v8.0_HybridZoom_Project.zip`; GitHub Actions
+The buildable Android project lives in `M51UltraCam_v8.1_M51Hardened_Project.zip`; GitHub Actions
 unzips it and produces an installable debug APK.
+
+## v8.1 hardening for real M51 hardware
+
+| Fix | Why it matters on this phone |
+|---|---|
+| HAL-clamped astro exposure | IMX682 max exposure is far below the old fixed 2 s → no more black/rejected astro bursts; exposure × ISO held constant |
+| Tripod detection → long-exposure Night RAW | No OIS on the M51, so on a tripod the 1/4 s ceiling is dropped (GCam-style); handheld keeps it |
+| Thermal guard | 730G throttles; stacks shrink (night 8→4, burst −2) before the HAL starts dropping frames |
+| 4K capped at 30 fps | The Samsung encoder rejects 4K60 outright — the UI now drops to 1080p instead of failing |
+| Viewer downsamples | Full 64 MP decode was ~256 MB → guaranteed OOM |
+| HAL inspector | Live exposure/ISO ranges, OIS, MANUAL_SENSOR, thermal + tripod state |
 
 ## v8.0 highlights
 

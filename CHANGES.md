@@ -167,3 +167,48 @@ smeared no matter how many frames were stacked. v8.0 changes the math:
     deep-field star on a night-sky gradient, plus a monochrome themed layer.
 
 Version: `versionCode 17`, `versionName "8.0.0-HybridZoom"`.
+
+## Round 5 — v8.1 "M51-Hardened"
+
+Everything here is a device-reality fix: the parts of a camera app that only break on real
+Galaxy M51 hardware (Snapdragon 730G, IMX682 without OIS, 6 GB RAM, Samsung HAL).
+
+23. **Astro exposure is clamped to the sensor's real limit** (`hardware/Camera2Caps.kt`,
+    `engine/M51CameraController.kt`, `engine/BayerRawBurstCapturer.kt`)
+    - Astro asked for a fixed 2 s / ISO 1600. The IMX682 reports a max exposure well below 2 s, so
+      the HAL either ignored the request (black frame) or rejected the burst.
+    - `Camera2Caps` now reads `SENSOR_INFO_EXPOSURE_TIME_RANGE`, `SENSOR_INFO_SENSITIVITY_RANGE`,
+      `REQUEST_AVAILABLE_CAPABILITIES` and `LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION` once per lens.
+    - Astro computes `shutter = clamp(2 s, sensor range)` and keeps exposure × ISO constant, so a
+      shorter ceiling is compensated with (clamped) ISO instead of producing a black frame.
+    - The burst capturer additionally refuses manual ISO/exposure entirely when the lens has no
+      `MANUAL_SENSOR` capability, and clamps otherwise.
+
+24. **Tripod mode for Night RAW** (`hardware/StabilityMonitor.kt`, `engine/M51CameraController.kt`,
+    `ui/CameraScreen.kt`)
+    - A new accelerometer monitor classifies handheld vs still (deviation of the gravity vector).
+    - On a tripod the 1/4 s anti-blur ceiling is dropped so AE can use the sensor's long end — the
+      GCam "astrophotography on tripod" behaviour the M51 never had (it has no OIS).
+    - Handheld keeps the ceiling. A `TRIPOD LOCKED` badge appears in NIGHT / ASTRO.
+
+25. **Thermal guard** (`hardware/ThermalGuard.kt`, `engine/M51CameraController.kt`, `ui/CameraScreen.kt`)
+    - Reads `PowerManager.getCurrentThermalStatus()` every 4 s.
+    - MODERATE+: night stack 8 → 4 frames, HDR/NIGHT JPEG frames halved, Bayer-SR burst −2 frames.
+    - SEVERE+: astro and night RAW return null so the JPEG path runs instead of a throttled burst.
+    - A `THERMAL WARM/SEVERE` badge explains why the phone is shooting shallower stacks.
+
+26. **4K60 is impossible on the 730G** (`model/CameraModels.kt`, `engine/M51CameraController.kt`,
+    `ui/CameraScreen.kt`)
+    - `ProVideoConfig.sanitized()` clamps 4K to 30 fps; the UI switches to 1080p when 60 fps is
+      picked, and the GPU-LUT recorder only ever receives a sanitized config. No more "recording
+      failed" after the encoder rejects the profile.
+
+27. **Photo viewer no longer OOMs on 64 MP** (`ui/CameraScreen.kt`)
+    - It used to `BitmapFactory.decodeFileDescriptor()` the full frame (~256 MB ARGB). It now probes
+      bounds and samples down to ~2048 px on the long edge.
+
+28. **HAL inspector in the telemetry dialog** (`ui/CameraScreen.kt`)
+    - Shows the active lens's real exposure range, ISO range, OIS flag, MANUAL_SENSOR support,
+      current thermal state and tripod state.
+
+Version: `versionCode 18`, `versionName "8.1.0-M51Hardened"`.
