@@ -323,3 +323,13 @@ Version: `versionCode 20`, `versionName "8.3.0-ProWorkflow"`.
     astro pass `true, true`, portrait passes `false, false`.
 
 Version: `versionCode 21`, `versionName "8.4.0-PortraitZoom"`.
+
+## v8.4.1 — safety patch on the optical-readout fix
+
+41. **Verify the zoom reset before trusting it** (`engine/M51CameraController.kt`)
+    - The v8.4 capture drops the use-case zoom to 1.0 for the burst. If that request were ever
+      ignored, cropping as if it had succeeded would magnify an already-upscaled frame — worse than
+      the original bug. The burst now reads back `cameraInfo.zoomState.zoomRatio` and computes the crop
+      factor from the value the camera actually reports.
+
+Version: `versionCode 22`, `versionName "8.4.1-PortraitZoom"`.

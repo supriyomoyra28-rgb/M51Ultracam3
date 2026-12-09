@@ -1,4 +1,4 @@
-# M51 UltraCam v8.4 Portrait + Zoom
+# M51 UltraCam v8.4.1 Portrait + Zoom
 
 An Android camera app tuned for the **Samsung Galaxy M51** (Snapdragon 730G / Adreno 618 / Sony IMX682):
 Jetpack Compose UI, CameraX + Camera2, an OpenGL ES 3.0 LUT viewfinder and a C++17 NDK ISP.
