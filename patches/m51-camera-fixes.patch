@@ -1,0 +1,82 @@
+diff -ruN orig/app/src/main/java/com/m51ultracam/camera/engine/M51CameraController.kt m51/app/src/main/java/com/m51ultracam/camera/engine/M51CameraController.kt
+--- a/app/src/main/java/com/m51ultracam/camera/engine/M51CameraController.kt	2026-12-09 05:35:10.000000000 +0000
++++ b/app/src/main/java/com/m51ultracam/camera/engine/M51CameraController.kt	2026-12-09 14:32:11.866776530 +0000
+@@ -58,6 +58,7 @@
+ import com.m51ultracam.camera.model.ZeissBokehStyle
+ import com.m51ultracam.camera.processing.ComputationalPipeline
+ import com.m51ultracam.camera.storage.MediaSaver
++import com.google.common.util.concurrent.ListenableFuture
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.suspendCancellableCoroutine
+ import java.text.SimpleDateFormat
+@@ -186,6 +187,9 @@
+             .setCaptureMode(captureModeFlag)
+             .setFlashMode(mapFlashMode(flashOption))
+             .setResolutionSelector(maxResCaptureSelector)
++            // Multi-frame stacks (HDR+, Night, Super-Res) decode these JPEGs; max quality keeps
++            // compression noise out of the alignment and merge inputs.
++            .setJpegQuality(100)
+             .build()
+ 
+         provider.unbindAll()
+@@ -774,7 +778,9 @@
+         val bitmaps = mutableListOf<Bitmap>()
+         try {
+             for (ev in brackets) {
+-                cam.cameraControl.setExposureCompensationIndex(ev)
++                // Wait until CameraX has actually applied this EV before grabbing a frame,
++                // otherwise a buffered (zero-shutter-lag) frame from the previous EV can be reused.
++                awaitCameraFuture(cam.cameraControl.setExposureCompensationIndex(ev))
+                 delay(220L)
+                 val raw = captureSingleBitmap()
+                 val safe = ComputationalPipeline.fitForMultiFrameHeap(raw)
+@@ -787,6 +793,13 @@
+         return bitmaps
+     }
+ 
++    /** Suspends until a CameraX future completes. Failures are ignored so the capture can still proceed. */
++    private suspend fun awaitCameraFuture(future: ListenableFuture<*>) {
++        suspendCancellableCoroutine<Unit> { cont ->
++            future.addListener({ if (cont.isActive) cont.resume(Unit) }, mainExecutor)
++        }
++    }
++
+     private suspend fun captureSingleBitmap(): Bitmap = suspendCancellableCoroutine { cont ->
+         val cap = imageCapture ?: run { cont.resumeWithException(IllegalStateException("Camera not bound")); return@suspendCancellableCoroutine }
+         cap.takePicture(mainExecutor, object : ImageCapture.OnImageCapturedCallback() {
+diff -ruN orig/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt m51/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt
+--- a/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt	2026-12-08 18:29:22.000000000 +0000
++++ b/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt	2026-12-09 14:32:05.286743290 +0000
+@@ -66,7 +66,12 @@
+                 val exif = ExifInterface(pfd.fileDescriptor)
+                 exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
+                 exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
+-                exif.setAttribute(ExifInterface.TAG_SOFTWARE, "M51 UltraCam v4.3 Xperia 64MP")
++                // Pixels are already rotated upright in imageProxyToUprightBitmap, so declare orientation normal.
++                exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
++                val exifDate = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date())
++                exif.setAttribute(ExifInterface.TAG_DATETIME, exifDate)
++                exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, exifDate)
++                exif.setAttribute(ExifInterface.TAG_SOFTWARE, "M51 UltraCam v6.0 Levoy BayerSR")
+                 exif.setAttribute(ExifInterface.TAG_USER_COMMENT, "Mode=$modeTag; Optics=$opticsTag; Filter=$filterTag; Scene=$sceneTag")
+                 exif.saveAttributes()
+             }
+diff -ruN orig/app/src/main/java/com/m51ultracam/camera/ui/CameraScreen.kt m51/app/src/main/java/com/m51ultracam/camera/ui/CameraScreen.kt
+--- a/app/src/main/java/com/m51ultracam/camera/ui/CameraScreen.kt	2026-12-09 05:42:22.000000000 +0000
++++ b/app/src/main/java/com/m51ultracam/camera/ui/CameraScreen.kt	2026-12-09 14:32:01.678725067 +0000
+@@ -381,7 +381,14 @@
+                     Toast.makeText(context, "RAW+ error: ${err.localizedMessage}", Toast.LENGTH_LONG).show()
+                 }
+                 rawRebindNonce++
+-            } else if (rawDngEnabled && activeSupportsRaw && currentMode != CaptureMode.OCR) {
++            } else if (
++                rawDngEnabled && activeSupportsRaw &&
++                zoomRatio < 1.8f &&
++                (currentMode == CaptureMode.AI_AUTO || currentMode == CaptureMode.PRO)
++            ) {
++                // Standalone single-frame DNG only for plain shots. Multi-frame modes (HDR+, NIGHT, PORTRAIT)
++                // and digital zoom (>=1.8x, handled by the Bayer-SR branch with saveSidecarDng) must not be
++                // shadowed here, otherwise the toggle silently discards their processing or zoom.
+                 runCatching {
+                     controller.captureRawDng(
+                         cameraId = activeCamId,
