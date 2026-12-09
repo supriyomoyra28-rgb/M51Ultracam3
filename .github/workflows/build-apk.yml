@@ -38,10 +38,20 @@ jobs:
 
       - name: Build Installable Debug APK
         run: |
+          set -o pipefail
           PROJ_DIR=$(dirname "$(find build_src -name 'settings.gradle.kts' | head -n 1)")
           echo "Building inside $PROJ_DIR"
           cd "$PROJ_DIR"
-          gradle assembleDebug --stacktrace
+          gradle assembleDebug --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Upload build log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: M51UltraCam-v7.0-build-log
+          path: build.log
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Upload M51 UltraCam Installable APK
         uses: actions/upload-artifact@v4
