@@ -65,6 +65,18 @@ Consequences the app now accounts for (v8.2):
   detail — expect 4000-4600 px of real resolution and 9248 px after Super-Res.
 * 50x is a 4624/50 ≈ **92 px** sensor crop → v8.0-8.2 output ~1080 px of resolved detail by design.
 
+## 9. Macro (v8.3)
+- [ ] Lens row shows **MACRO 5MP**. Tap → preview switches to the 5 MP sensor; tap again → back to 1x main.
+- [ ] Shoot a coin/text at ~4 cm: focus is fixed, so fill the frame by moving the phone, and check the shot
+      is sharp where you aimed.
+- [ ] While on macro, shutter uses the JPEG path (status never says "Bayer-SR" / "RAW").
+
+## 10. Install & update (v8.3)
+- [ ] Installing the new APK over the previous build must NOT create a second icon, and saved settings
+      must survive. (If you still have the old `M51 UltraCam` debug copy, uninstall it once.)
+- [ ] To publish: `git tag v8.3.0 && git push origin v8.3.0` → Actions runs **Release M51 UltraCam APK** →
+      Releases page gets `M51UltraCam-v8.3.0.apk` → in-app **Check Updates** offers it.
+
 ## What to report back
 - Zoom: is 30x/50x better, and is `DET` the right default vs `MAX`?
 - Astro: the printed seconds + ISO.
