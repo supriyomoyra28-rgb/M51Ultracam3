@@ -51,7 +51,7 @@
 +* Not physically tested on a Galaxy M51 — Astro mode wants a tripod (the M51 has no OIS).
 +* Volume keys work as a hardware shutter.
 --- a/app/build.gradle.kts	2026-12-09 05:35:10.000000000 +0000
-+++ b/app/build.gradle.kts	2026-12-09 14:50:57.571602921 +0000
++++ b/app/build.gradle.kts	2026-12-09 14:59:37.670229887 +0000
 @@ -13,8 +13,8 @@
          applicationId = "com.m51ultracam.camera"
          minSdk = 29
@@ -63,6 +63,15 @@
  
          testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
  
+@@ -103,6 +103,8 @@
+ 
+     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+     implementation("androidx.exifinterface:exifinterface:1.3.7")
++    // v7.0: real HEIF/HEIC still encoding (one HEVC intra frame in a HEIF container).
++    implementation("androidx.heifwriter:heifwriter:1.1.0")
+ 
+     val cameraxVersion = "1.5.3"
+     implementation("androidx.camera:camera-core:$cameraxVersion")
 --- a/app/src/main/java/com/m51ultracam/camera/MainActivity.kt	2026-12-08 18:29:22.000000000 +0000
 +++ b/app/src/main/java/com/m51ultracam/camera/MainActivity.kt	2026-12-09 14:50:57.571602921 +0000
 @@ -64,10 +64,10 @@
@@ -791,8 +800,128 @@
 +        private const val KEY_AI_DIRECTOR = "ai_director"
 +    }
 +}
+--- a/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	1970-01-01 00:00:00.000000000 +0000
++++ b/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	2026-12-09 14:59:32.502203797 +0000
+@@ -0,0 +1,117 @@
++package com.m51ultracam.camera.storage
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.ImageFormat
++import androidx.heifwriter.HeifWriter
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import java.io.File
++import java.nio.ByteBuffer
++
++/**
++ * M51 UltraCam v7.0 — HEIF/HEIC still-image encoder.
++ *
++ * `Bitmap.CompressFormat.HEIF` is a hidden platform constant, so HEIF is encoded
++ * properly through `androidx.heifwriter`: one HEVC intra frame inside a real HEIF
++ * container. The bitmap is converted to planar I420 in row bands to keep the peak
++ * heap low on a 64 MP frame, and everything is wrapped in [runCatching] so a device
++ * whose HEVC encoder refuses the profile returns null — the caller then writes a
++ * JPEG instead of losing the photo.
++ */
++object HeifEncoder {
++
++    /** Row band height: keeps the temporary IntArray at a few MB per step. */
++    private const val BAND_ROWS = 64
++
++    /**
++     * Encodes [bitmap] to HEIF bytes, or returns null when the device cannot do it
++     * (no HEVC encoder, unsupported size, writer error). Never throws.
++     */
++    suspend fun encode(context: Context, bitmap: Bitmap, quality: Int = 95): ByteArray? =
++        withContext(Dispatchers.Default) {
++            runCatching { encodeBlocking(context, bitmap, quality) }.getOrNull()
++        }
++
++    private fun encodeBlocking(context: Context, bitmap: Bitmap, quality: Int): ByteArray? {
++        // HEVC intra frames must be even-sized; trim a row/column when needed.
++        val width = bitmap.width - (bitmap.width % 2)
++        val height = bitmap.height - (bitmap.height % 2)
++        if (width < 2 || height < 2) return null
++
++        val working = if (width != bitmap.width || height != bitmap.height) {
++            Bitmap.createBitmap(bitmap, 0, 0, width, height)
++        } else {
++            bitmap
++        }
++
++        var temp: File? = null
++        try {
++            temp = File.createTempFile("m51_heif_", ".heic", context.cacheDir)
++            var writer: HeifWriter? = null
++            try {
++                writer = HeifWriter.Builder(temp.absolutePath, width, height, HeifWriter.INPUT_MODE_BUFFER)
++                    .setQuality(quality)
++                    .build()
++                writer.start()
++                writer.addYuvBuffer(ImageFormat.YUV_420_888, toI420(working, width, height), 0L)
++                writer.stop()
++            } finally {
++                runCatching { writer?.close() }
++            }
++            val bytes = temp.readBytes()
++            return if (bytes.size < 512) null else bytes
++        } finally {
++            if (working !== bitmap) working.recycle()
++            temp?.delete()
++        }
++    }
++
++    /**
++     * ARGB bitmap -> planar I420 ByteBuffer (Y plane, then U, then V, no padding).
++     * Converted band by band so a 64 MP frame never needs a full-size IntArray.
++     */
++    private fun toI420(bitmap: Bitmap, width: Int, height: Int): ByteBuffer {
++        val ySize = width * height
++        val chromaSize = ySize / 4
++        val out = ByteBuffer.allocateDirect(ySize + chromaSize * 2)
++
++        val yPlane = ByteArray(ySize)
++        val uPlane = ByteArray(chromaSize)
++        val vPlane = ByteArray(chromaSize)
++        val chromaWidth = width / 2
++
++        val band = IntArray(width * BAND_ROWS.coerceAtMost(height))
++        var row = 0
++        while (row < height) {
++            val rows = minOf(BAND_ROWS, height - row)
++            bitmap.getPixels(band, 0, width, 0, row, width, rows)
++            for (r in 0 until rows) {
++                val yRowBase = (row + r) * width
++                val srcRowBase = r * width
++                for (col in 0 until width) {
++                    val c = band[srcRowBase + col]
++                    val red = (c shr 16) and 0xFF
++                    val green = (c shr 8) and 0xFF
++                    val blue = c and 0xFF
++                    val luma = ((66 * red + 129 * green + 25 * blue + 128) shr 8) + 16
++                    yPlane[yRowBase + col] = luma.coerceIn(0, 255).toByte()
++                    if ((row + r) % 2 == 0 && col % 2 == 0) {
++                        val idx = ((row + r) / 2) * chromaWidth + (col / 2)
++                        val u = ((-38 * red - 74 * green + 112 * blue + 128) shr 8) + 128
++                        val v = ((112 * red - 94 * green - 18 * blue + 128) shr 8) + 128
++                        uPlane[idx] = u.coerceIn(0, 255).toByte()
++                        vPlane[idx] = v.coerceIn(0, 255).toByte()
++                    }
++                }
++            }
++            row += rows
++        }
++
++        out.put(yPlane)
++        out.put(uPlane)
++        out.put(vPlane)
++        out.rewind()
++        return out
++    }
++}
 --- a/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt	2026-12-09 14:32:06.000000000 +0000
-+++ b/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt	2026-12-09 14:50:43.051529600 +0000
++++ b/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt	2026-12-09 14:59:37.670229887 +0000
 @@ -10,6 +10,7 @@
  import android.provider.MediaStore
  import androidx.camera.core.ImageProxy
@@ -801,7 +930,7 @@
  import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.withContext
  import java.io.ByteArrayOutputStream
-@@ -38,14 +39,19 @@
+@@ -38,14 +39,22 @@
          modeTag: String,
          opticsTag: String,
          filterTag: String,
@@ -811,8 +940,11 @@
      ): Uri? = withContext(Dispatchers.IO) {
          val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 -        val filename = "M51ULTRA_${modeTag}_${opticsTag}_${timestamp}.jpg"
-+        // v7.0: HEIF/HEIC output (~50% smaller) with automatic JPEG fallback pre-API 28.
-+        val useHeif = format == ImageFormatChoice.HEIF && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
++        // v7.0: HEIF/HEIC output (~50% smaller). The encode happens first so the file
++        // name and MIME type always match the bytes actually written; if the device's
++        // HEVC encoder refuses, this quietly becomes a JPEG instead of failing the shot.
++        val heifBytes = if (format == ImageFormatChoice.HEIF) HeifEncoder.encode(context, bitmap) else null
++        val useHeif = heifBytes != null
 +        val ext = if (useHeif) "heic" else "jpg"
 +        val mime = if (useHeif) "image/heic" else "image/jpeg"
 +        val filename = "M51ULTRA_${modeTag}_${opticsTag}_${timestamp}.$ext"
@@ -824,18 +956,13 @@
              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                  put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DCIM}/M51UltraCam")
                  put(MediaStore.MediaColumns.IS_PENDING, 1)
-@@ -56,24 +62,33 @@
+@@ -56,24 +65,29 @@
          val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return@withContext null
  
          runCatching {
 -            val jpegBytes = ByteArrayOutputStream().use { bos ->
--                bitmap.compress(Bitmap.CompressFormat.JPEG, 99, bos)
-+            val imageBytes = ByteArrayOutputStream().use { bos ->
-+                if (useHeif) {
-+                    bitmap.compress(Bitmap.CompressFormat.HEIF, 95, bos)
-+                } else {
-+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 99, bos)
-+                }
++            val imageBytes = heifBytes ?: ByteArrayOutputStream().use { bos ->
+                 bitmap.compress(Bitmap.CompressFormat.JPEG, 99, bos)
                  bos.toByteArray()
              }
 -            resolver.openOutputStream(uri)?.use { out -> out.write(jpegBytes); out.flush() }
@@ -873,7 +1000,7 @@
              }
  
              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-@@ -84,4 +99,20 @@
+@@ -84,4 +98,20 @@
              uri
          }.onFailure { resolver.delete(uri, null, null) }.getOrNull()
      }

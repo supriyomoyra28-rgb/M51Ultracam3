@@ -93,9 +93,12 @@ New files:
     - New `CaptureMode.ASTRO`; 8 fixed 2 s / ISO 1600 RAW frames go through `captureRawBurst()`
       and the C++17 RAW stack, with a JPEG night-stack fallback.
 
-11. **HEIF output** (`model/CameraModels.kt`, `storage/MediaSaver.kt`)
-    - `ImageFormatChoice.HEIF` writes `.heic` (HEVC, ~50% smaller), JPEG otherwise; EXIF is written
-      for JPEG only.
+11. **HEIF output** (`model/CameraModels.kt`, `storage/HeifEncoder.kt`, `storage/MediaSaver.kt`)
+    - `ImageFormatChoice.HEIF` writes `.heic` through `androidx.heifwriter` — one HEVC intra frame in a
+      real HEIF container, bitmap converted to planar I420 in 64-row bands.
+    - The encode runs before the MediaStore insert, so the filename/MIME always match the bytes;
+      if the device's HEVC encoder refuses, the shot is saved as JPEG (never lost).
+    - EXIF is written for JPEG only.
 
 12. **Gallery strip, viewer and telemetry** (`ui/CameraScreen.kt`, `storage/MediaSaver.kt`)
     - Last 8 shots shown above the mode selector; viewer supports share and delete.
