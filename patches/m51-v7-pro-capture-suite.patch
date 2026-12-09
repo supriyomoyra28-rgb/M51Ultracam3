@@ -801,8 +801,8 @@
 +    }
 +}
 --- a/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	1970-01-01 00:00:00.000000000 +0000
-+++ b/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	2026-12-09 14:59:32.502203797 +0000
-@@ -0,0 +1,117 @@
++++ b/app/src/main/java/com/m51ultracam/camera/storage/HeifEncoder.kt	2026-12-09 15:01:34.118818035 +0000
+@@ -0,0 +1,112 @@
 +package com.m51ultracam.camera.storage
 +
 +import android.content.Context
@@ -812,7 +812,6 @@
 +import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.withContext
 +import java.io.File
-+import java.nio.ByteBuffer
 +
 +/**
 + * M51 UltraCam v7.0 — HEIF/HEIC still-image encoder.
@@ -859,7 +858,8 @@
 +                    .setQuality(quality)
 +                    .build()
 +                writer.start()
-+                writer.addYuvBuffer(ImageFormat.YUV_420_888, toI420(working, width, height), 0L)
++                // androidx.heifwriter 1.1.0: addYuvBuffer(format, planar I420 ByteArray)
++                writer.addYuvBuffer(ImageFormat.YUV_420_888, toI420(working, width, height))
 +                writer.stop()
 +            } finally {
 +                runCatching { writer?.close() }
@@ -876,10 +876,9 @@
 +     * ARGB bitmap -> planar I420 ByteBuffer (Y plane, then U, then V, no padding).
 +     * Converted band by band so a 64 MP frame never needs a full-size IntArray.
 +     */
-+    private fun toI420(bitmap: Bitmap, width: Int, height: Int): ByteBuffer {
++    private fun toI420(bitmap: Bitmap, width: Int, height: Int): ByteArray {
 +        val ySize = width * height
 +        val chromaSize = ySize / 4
-+        val out = ByteBuffer.allocateDirect(ySize + chromaSize * 2)
 +
 +        val yPlane = ByteArray(ySize)
 +        val uPlane = ByteArray(chromaSize)
@@ -913,11 +912,7 @@
 +            row += rows
 +        }
 +
-+        out.put(yPlane)
-+        out.put(uPlane)
-+        out.put(vPlane)
-+        out.rewind()
-+        return out
++        return yPlane + uPlane + vPlane
 +    }
 +}
 --- a/app/src/main/java/com/m51ultracam/camera/storage/MediaSaver.kt	2026-12-09 14:32:06.000000000 +0000
