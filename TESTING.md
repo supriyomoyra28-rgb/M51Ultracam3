@@ -93,6 +93,16 @@ Consequences the app now accounts for (v8.2):
 - [ ] Report if 50x still looks mushy — that would mean the sensor readout is still being cropped
       somewhere upstream.
 
+## 13. Zoom SR-2 (v8.5)
+- [ ] A 25x-50x shot should show `C++17 SR-2: fuse @3x sensor grid` in the capture status.
+- [ ] Compare a 10x sign/text shot with v8.4: edges should be cleaner, with fewer stair-steps and no
+      white rim. Flat areas must stay grain-free.
+- [ ] If a shot fails, the app must fall back to `Sub-Pixel Drizzle` automatically and still save.
+
+## 14. Macro (v8.5)
+- [ ] On this unit the lens row should NOT show a MACRO pill any more (the 5 MP aux is a front path).
+      If a pill appears, report its camera id from the telemetry list.
+
 ## What to report back
 - Zoom: is 30x/50x better, and is `DET` the right default vs `MAX`?
 - Astro: the printed seconds + ISO.
