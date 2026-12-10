@@ -1,10 +1,18 @@
-# M51 UltraCam v8.4.1 Portrait + Zoom
+# M51 UltraCam v8.5 Zoom SR-2
 
 An Android camera app tuned for the **Samsung Galaxy M51** (Snapdragon 730G / Adreno 618 / Sony IMX682):
 Jetpack Compose UI, CameraX + Camera2, an OpenGL ES 3.0 LUT viewfinder and a C++17 NDK ISP.
 
 The buildable Android project lives in `M51UltraCam_v8.4_PortraitZoom_Project.zip`; GitHub Actions
 unzips it and produces an installable debug APK.
+
+## v8.5 — super-res done in the right order
+
+A burst resampled straight onto a 1080 px output grid at 50x spreads a ~1 px sensor blur over ~13
+output px, which no small deconvolution kernel can invert. `nativeMergeSuperResZoomV2` now fuses the
+burst on a **2-3x ROI grid** (sensor scale), deconvolves there with a matched Gaussian PSF, and only
+then upscales with Lanczos-3. Also fixes the macro pill: the 5 MP "aux" on this unit is a path of the
+front camera, not a rear macro, and is now excluded.
 
 ## v8.4 — portrait & zoom, rebuilt
 

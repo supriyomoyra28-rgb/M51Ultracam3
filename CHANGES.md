@@ -333,3 +333,30 @@ Version: `versionCode 21`, `versionName "8.4.0-PortraitZoom"`.
       factor from the value the camera actually reports.
 
 Version: `versionCode 22`, `versionName "8.4.1-PortraitZoom"`.
+
+## Round 9 — v8.5 "Zoom SR-2" (+ the macro path your telemetry exposed)
+
+42. **Macro pill was pointing at the selfie aux, not a rear macro** (`ui/CameraScreen.kt`)
+    - On-device telemetry from the real unit: ID 3 reports **3.75 mm, ISO 37-74666, 0.10-279 ms** —
+      exactly the 8 MP front camera's signature (ID 1), i.e. it is a depth/aux path of the selfie
+      sensor reported with a "Front" facing value. v8.3's size-only heuristic ("under 8 MP, not 0/1")
+      therefore switched the rear view to a front camera.
+    - The macro path must now be **rear-facing** *and* must not clone the selfie camera's focal
+      length / ISO range / exposure range. On this unit no such path is exposed, so the MACRO pill is
+      correctly hidden instead of opening the wrong camera.
+
+43. **New stage: `nativeMergeSuperResZoomV2` — fuse at sensor scale, deconvolve there, upscale last**
+    - V1 resampled every burst frame straight onto the *output* grid, so at 50x the PSF it had to
+      invert (~1.1 sensor px) was ~13 output px wide. A 3x3 R-L kernel cannot invert a 13 px blur; it
+      only adds local contrast. That is the structural reason 50x read as "mushy detail with crunch".
+    - V2 fuses the burst on a **fine grid of 2-3x the cropped ROI** (40-90 k px at 50x, so it is
+      cheap), where the PSF is 2-4 px and genuinely invertible, runs 3-8 damped R-L iterations with a
+      matched separable Gaussian PSF, a ratio clamp and a noise gate, and only then resamples to the
+      delivery size with **Lanczos-3 + anti-ringing clamp**.
+    - Colour is carried by the luminance ratio, so no fringes are introduced.
+    - Selected automatically when the output-per-sensor-pixel factor is >= 3; V1 remains the fallback,
+      and the delivery size policy is unchanged so the crop never moves between stages.
+
+44. **Telemetry** now identifies the ISP as `SR-2 Zoom + Clarity Restore` and the build as v8.5.
+
+Version: `versionCode 23`, `versionName "8.5.0-ZoomSR2"`.
