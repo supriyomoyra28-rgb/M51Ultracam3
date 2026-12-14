@@ -1,0 +1,61 @@
+name: Build M51 CrystalClear ProCam APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip M51CrystalClearProCam.zip
+        run: |
+          mkdir -p build_src
+          unzip -o M51CrystalClearProCam.zip -d build_src
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.5
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+
+      - name: Build Debug APK
+        working-directory: build_src
+        run: |
+          if [ ! -f ./gradlew ]; then
+            gradle wrapper --gradle-version 8.5
+          fi
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk ../M51-CrystalClear-ProCam-debug.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: M51-CrystalClear-ProCam-debug.apk
+          path: M51-CrystalClear-ProCam-debug.apk
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="crystalcam-v1.0-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" M51-CrystalClear-ProCam-debug.apk \
+            --title "M51 CrystalClear ProCam ($TAG)" \
+            --notes "Automated debug APK build for Samsung Galaxy M51."
